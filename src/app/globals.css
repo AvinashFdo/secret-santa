@@ -1,0 +1,11 @@
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  /* Matches the page backdrop so nothing flashes white before the card mounts. */
+  background: oklch(0.16 0.025 160);
+  -webkit-font-smoothing: antialiased;
+}

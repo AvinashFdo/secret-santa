@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Christmas Tree</title>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.184.0/build/three.module.js",
+    "three/addons/controls/OrbitControls.js": "https://unpkg.com/three@0.184.0/examples/jsm/controls/OrbitControls.js",
+    "three/addons/exporters/OBJExporter.js": "https://unpkg.com/three@0.184.0/examples/jsm/exporters/OBJExporter.js",
+    "three/addons/exporters/GLTFExporter.js": "https://unpkg.com/three@0.184.0/examples/jsm/exporters/GLTFExporter.js"
+  },
+  "integrity": {
+    "https://unpkg.com/three@0.184.0/build/three.module.js": "sha384-8FCZ1eVO6it4+pbec2aDtnTrwjWXZLJRC+MAGCIPDgsYnUrl/E0A2YlF8ioMKI/J",
+    "https://unpkg.com/three@0.184.0/build/three.core.js": "sha384-dw2ooPewaEIrAgl6oFDBmmBWCE9oW9LxRGcfwZ0hLvEprzo202wXl7vCYHRlSnOT",
+    "https://unpkg.com/three@0.184.0/examples/jsm/controls/OrbitControls.js": "sha384-4rziNxOBZKQ69i+w+f89KJ55TCYquwchVbByQwmaOeIOXdOU2PLDn3kOfXHwIJC9",
+    "https://unpkg.com/three@0.184.0/examples/jsm/exporters/OBJExporter.js": "sha384-nbwtoZENJD3Vq+ACK0CuGQdPMuDWHkamC2KJD70EV5nfg6jQjfppKOea07YJN+N3",
+    "https://unpkg.com/three@0.184.0/examples/jsm/exporters/GLTFExporter.js": "sha384-VofkvpG6HERhFCYbsUOHeNXBCqID2nfqkQqnVzE1jc/oPcz+qJ13ADdXH08hE+cQ"
+  }
+}
+</script>
+<link rel="stylesheet" href="_ds/modernist-e2ed6efb-4cca-4181-892f-1fcde9d63fc9/styles.css">
+<style>
+  html, body { margin: 0; height: 100%; background: var(--color-text); overflow: hidden; }
+  a { color: var(--color-accent); } a:hover { color: var(--color-accent-400); }
+  three-d-stage:not(:defined) { visibility: hidden; }
+  three-d-stage { display: block; width: 100vw; height: 100vh; }
+  three-d-stage.hovering { cursor: pointer; }
+  .panel { position: fixed; top: var(--space-6); left: var(--space-6); width: min(300px, calc(100vw - 48px));
+    color: var(--color-bg); font-family: var(--font-body); border-top: 2px solid var(--color-accent); pointer-events: none; }
+  .panel h1 { font-family: var(--font-heading); font-weight: var(--font-heading-weight); font-size: 28px; line-height: 1.05; margin: var(--space-3) 0 var(--space-2); letter-spacing: -0.01em; }
+  .panel p { margin: 0; font-size: 14px; line-height: 1.45; color: var(--color-neutral-300, #cfcac6); }
+  .kicker { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-accent); margin-top: var(--space-3); }
+  .readout { display: grid; grid-template-columns: 1fr 1fr; margin-top: var(--space-4); border-top: 2px solid rgba(243,242,242,0.25); }
+  .readout div { padding: var(--space-2) 0; }
+  .readout span { display: block; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: #a39d98; }
+  .readout b { font-size: 18px; font-weight: 700; }
+  .sound { pointer-events: auto; margin-top: var(--space-3); display: flex; gap: var(--space-2); align-items: center;
+    background: transparent; color: var(--color-bg); border: 2px solid rgba(243,242,242,0.35); border-radius: 0;
+    font: 600 13px var(--font-body); padding: 8px 12px; cursor: pointer; width: 100%; justify-content: flex-start; }
+  .sound:hover { border-color: var(--color-accent); }
+  .sound[hidden], .dialog-backdrop[hidden] { display: none; }
+  .sound:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<three-d-stage name="christmas-tree" background="#201e1d"></three-d-stage>
+<div class="panel">
+  <div class="kicker">Interactive · 3D</div>
+  <h1>Christmas tree</h1>
+  <p>Click a red or gold ornament. Drag to turn the tree, scroll to zoom.</p>
+  <div class="readout">
+    <div><span>Last clicked</span><b id="last">—</b></div>
+    <div><span>Clicks</span><b id="count">0</b></div>
+  </div>
+  <button class="sound" id="sound" type="button">Sound: on</button>
+</div>
+<script src="three-d-stage.js"></script>
+<script type="module">
+const stage = document.querySelector('three-d-stage');
+const { THREE } = await stage.ready;
+const V = THREE.Vector3;
+
+// ---------- seeded random ----------
+let seed = 7;
+const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+const rr = (a, b) => a + (b - a) * rnd();
+
+// ---------- materials ----------
+const M = {
+  needleDark: new THREE.MeshStandardMaterial({ name: 'needles_dark', color: 0x0f2a1b, roughness: 0.8, side: THREE.DoubleSide }),
+  needleMid: new THREE.MeshStandardMaterial({ name: 'needles_mid', color: 0x1a3d27, roughness: 0.75, side: THREE.DoubleSide }),
+  needleLight: new THREE.MeshStandardMaterial({ name: 'needles_tip', color: 0x2f5a35, roughness: 0.7, side: THREE.DoubleSide }),
+  core: new THREE.MeshStandardMaterial({ name: 'foliage_core', color: 0x0a1c12, roughness: 1 }),
+  bark: new THREE.MeshStandardMaterial({ name: 'bark', color: 0x4a3222, roughness: 0.95 }),
+  stand: new THREE.MeshStandardMaterial({ name: 'stand', color: 0x1c1a19, roughness: 0.5, metalness: 0.4 }),
+  red: new THREE.MeshPhysicalMaterial({ name: 'bauble_red', color: 0xc0101a, roughness: 0.18, metalness: 0.55, clearcoat: 1, clearcoatRoughness: 0.08 }),
+  gold: new THREE.MeshPhysicalMaterial({ name: 'bauble_gold', color: 0xf2c24e, roughness: 0.2, metalness: 0.75, clearcoat: 0.6, clearcoatRoughness: 0.1 }),
+  cap: new THREE.MeshStandardMaterial({ name: 'cap_metal', color: 0xd8c08a, roughness: 0.3, metalness: 0.9 }),
+  bulb: new THREE.MeshStandardMaterial({ name: 'bulb_warm', color: 0xffe2a8, emissive: 0xffc46b, emissiveIntensity: 2.5, roughness: 0.4 }),
+  star: new THREE.MeshStandardMaterial({ name: 'star_gold', color: 0xe8c27a, roughness: 0.28, metalness: 0.85, emissive: 0x3a2508, emissiveIntensity: 0.6 }),
+  paperRed: new THREE.MeshStandardMaterial({ name: 'paper_red', color: 0xb5182a, roughness: 0.55, metalness: 0.05 }),
+  paperGold: new THREE.MeshStandardMaterial({ name: 'paper_gold', color: 0xc99a3e, roughness: 0.4, metalness: 0.45 }),
+  ribbonGold: new THREE.MeshStandardMaterial({ name: 'ribbon_gold', color: 0xe6b858, roughness: 0.3, metalness: 0.6 }),
+  ribbonRed: new THREE.MeshStandardMaterial({ name: 'ribbon_red', color: 0x9e0f1d, roughness: 0.35, metalness: 0.2 }),
+};
+
+const model = new THREE.Group(); model.name = 'christmas_tree';
+
+// ---------- silhouette ----------
+const TOP = 2.08, BASE_Y = 0.5;
+const R = y => 0.64 * Math.pow(Math.max(0, (TOP - y) / (TOP - BASE_Y)), 0.95);
+
+// ---------- needle generator (writes straight into arrays) ----------
+const buckets = { dark: [], mid: [], light: [] };
+const tmp = { e1: new V(), e2: new V(), arb: new V() };
+function needle(arr, p, d, len, w) {
+  const tip = [p.x + d.x * len, p.y + d.y * len, p.z + d.z * len];
+  tmp.arb.set(Math.abs(d.y) < 0.9 ? 0 : 1, Math.abs(d.y) < 0.9 ? 1 : 0, 0);
+  tmp.e1.crossVectors(d, tmp.arb).normalize(); tmp.e2.crossVectors(d, tmp.e1);
+  const b = [];
+  for (let k = 0; k < 3; k++) {
+    const a = k * 2.0944, c = Math.cos(a) * w, s = Math.sin(a) * w;
+    b.push([p.x + tmp.e1.x * c + tmp.e2.x * s, p.y + tmp.e1.y * c + tmp.e2.y * s, p.z + tmp.e1.z * c + tmp.e2.z * s]);
+  }
+  arr.push(...b[0], ...b[1], ...tip, ...b[1], ...b[2], ...tip, ...b[2], ...b[0], ...tip);
+}
+const UP = new V(0, 1, 0);
+function brush(a, b, len, tipLight) {
+  const dir = new V().subVectors(b, a), L = dir.length(); dir.divideScalar(L);
+  const u = new V().crossVectors(dir, Math.abs(dir.y) > 0.9 ? new V(1, 0, 0) : UP).normalize();
+  const v = new V().crossVectors(dir, u);
+  const shade = rnd() < 0.5 ? buckets.dark : buckets.mid;
+  const steps = Math.max(2, Math.ceil(L / 0.024));
+  const p = new V(), r = new V(), nd = new V();
+  for (let s = 0; s <= steps; s++) {
+    const t = s / steps;
+    p.copy(a).addScaledVector(dir, L * t);
+    const arr = tipLight && t > 0.72 ? buckets.light : shade;
+    const nl = len * (1 - 0.45 * t);
+    for (let k = 0; k < 5; k++) {
+      const th = (k / 5) * Math.PI * 2 + s * 0.7 + rnd() * 0.5;
+      r.copy(u).multiplyScalar(Math.cos(th)).addScaledVector(v, Math.sin(th));
+      nd.copy(r).addScaledVector(dir, 0.6).addScaledVector(UP, 0.2).normalize();
+      needle(arr, p, nd, nl * rr(0.8, 1.15), 0.0035);
+    }
+  }
+}
+const woodGeos = [];
+function twigWood(a, b, r) {
+  const d = new V().subVectors(b, a), L = d.length();
+  const g = new THREE.CylinderGeometry(r * 0.5, r, L, 5, 1, true);
+  g.translate(0, L / 2, 0);
+  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, d.normalize()));
+  g.translate(a.x, a.y, a.z);
+  woodGeos.push(g.toNonIndexed());
+}
+
+// ---------- branches ----------
+const tips = [];
+let tierOffset = 0;
+for (let y = BASE_Y; y < TOP - 0.06; y += 0.12) {
+  const rad = R(y);
+  const n = Math.max(3, Math.round(4 + 9 * rad / 0.64));
+  tierOffset += 0.9;
+  for (let j = 0; j < n; j++) {
+    const phi = tierOffset + (j / n) * Math.PI * 2 + rr(-0.25, 0.25);
+    const out = new V(Math.cos(phi), 0, Math.sin(phi));
+    const side = new V(-out.z, 0, out.x);
+    const yy = y + rr(-0.04, 0.04);
+    const L = rad * rr(0.92, 1.08) + 0.04;
+    const pt = (f, dy) => new V(out.x * (0.02 + L * f), yy + dy, out.z * (0.02 + L * f));
+    const pts = [pt(0, 0), pt(0.4, -L * 0.13), pt(0.75, -L * 0.2), pt(1, -L * 0.15)];
+    for (let i = 0; i < 3; i++) { brush(pts[i], pts[i + 1], 0.075, i === 2); twigWood(pts[i], pts[i + 1], 0.012 * (1 - i * 0.25)); }
+    tips.push({ p: pts[3], phi, y: yy });
+    for (const t of [0.3, 0.5, 0.68, 0.85]) {
+      if (L * (1 - t) < 0.05) continue;
+      const seg = t < 0.4 ? 0 : t < 0.75 ? 1 : 2;
+      const base = new V().lerpVectors(pts[seg], pts[seg + 1], (t - [0, 0.4, 0.75][seg]) / ([0.4, 0.35, 0.25][seg]));
+      for (const sgn of [-1, 1]) {
+        const tl = L * 0.4 * (1 - t * 0.6) * rr(0.8, 1.1);
+        const d = new V().addScaledVector(out, 0.55).addScaledVector(side, sgn * 0.85).normalize();
+        const end = base.clone().addScaledVector(d, tl); end.y += rr(-0.04, 0.02);
+        brush(base, end, 0.065, true);
+      }
+    }
+  }
+}
+brush(new V(0, TOP - 0.25, 0), new V(0, TOP + 0.1, 0), 0.055, true);
+
+function bucketMesh(arr, mat, name) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3));
+  g.computeVertexNormals();
+  const m = new THREE.Mesh(g, mat); m.name = name; model.add(m);
+}
+bucketMesh(buckets.dark, M.needleDark, 'needles_dark');
+bucketMesh(buckets.mid, M.needleMid, 'needles_mid');
+bucketMesh(buckets.light, M.needleLight, 'needles_tips');
+
+// merged branch wood
+{
+  let total = 0; woodGeos.forEach(g => total += g.attributes.position.count);
+  const pos = new Float32Array(total * 3), nor = new Float32Array(total * 3); let o = 0;
+  woodGeos.forEach(g => { pos.set(g.attributes.position.array, o * 3); nor.set(g.attributes.normal.array, o * 3); o += g.attributes.position.count; });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  const m = new THREE.Mesh(g, M.bark); m.name = 'branches'; model.add(m);
+}
+
+// inner foliage core (hides see-through gaps)
+{
+  const g = new THREE.ConeGeometry(0.4, TOP - BASE_Y - 0.05, 24, 1, true);
+  const m = new THREE.Mesh(g, M.core); m.name = 'foliage_core';
+  m.position.y = BASE_Y - 0.08 + (TOP - BASE_Y - 0.05) / 2; model.add(m);
+}
+// trunk + stand
+{
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.05, TOP, 16), M.bark);
+  trunk.name = 'trunk'; trunk.position.y = TOP / 2; model.add(trunk);
+  const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.17, 0.1, 40), M.stand);
+  stand.name = 'stand'; stand.position.y = 0.05; model.add(stand);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.008, 8, 48), M.cap);
+  rim.name = 'stand_rim'; rim.rotation.x = Math.PI / 2; rim.position.y = 0.1; model.add(rim);
+}
+
+// ---------- ornaments ----------
+const baubles = [];
+const ornaments = new THREE.Group(); ornaments.name = 'ornaments'; model.add(ornaments);
+const sphereGeo = new THREE.SphereGeometry(1, 40, 28);
+const capGeo = new THREE.CylinderGeometry(0.011, 0.012, 0.014, 20);
+const hookGeo = new THREE.TorusGeometry(0.006, 0.0015, 8, 20);
+const N_ORN = 14, FRONT = Math.atan2(0.82, 0.57);
+// pick a balanced red/gold split where same colors sit as far apart as possible
+const ornPos = Array.from({ length: N_ORN }, (_, i) => {
+  const t = (i + 0.5) / N_ORN, y = BASE_Y + 0.1 + t * (TOP - BASE_Y - 0.36);
+  const phi = FRONT + (((i * 0.618034) % 1) - 0.5) * 3.6, rad = R(y) * 0.88 + 0.035;
+  return new V(Math.cos(phi) * rad, y, Math.sin(phi) * rad);
+});
+let colors, best = Infinity;
+for (let trial = 0; trial < 4000; trial++) {
+  const c = Array.from({ length: N_ORN }, (_, i) => i < N_ORN / 2);
+  for (let i = c.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [c[i], c[j]] = [c[j], c[i]]; }
+  let cost = 0;
+  for (let a = 0; a < N_ORN; a++) for (let b = a + 1; b < N_ORN; b++)
+    if (c[a] === c[b]) cost += 1 / Math.pow(ornPos[a].distanceToSquared(ornPos[b]), 2);
+  if (cost < best) { best = cost; colors = c; }
+}
+for (let i = 0; i < N_ORN; i++) {
+  const t = (i + 0.5) / N_ORN;
+  const y = BASE_Y + 0.1 + t * (TOP - BASE_Y - 0.36);
+  const phi = FRONT + (((i * 0.618034) % 1) - 0.5) * 3.6;
+  const rad = R(y) * 0.88 + 0.035;
+  const size = 0.05 + 0.022 * (R(y) / 0.64);
+  const k = size / 0.04;
+  const isRed = colors[i];
+  const pivot = new THREE.Group();
+  pivot.name = `ornament_${String(i + 1).padStart(2, '0')}_${isRed ? 'red' : 'gold'}`;
+  pivot.position.set(Math.cos(phi) * rad, y - R(y) * 0.12, Math.sin(phi) * rad);
+  const hook = new THREE.Mesh(hookGeo, M.cap); hook.name = pivot.name + '_hook'; hook.scale.setScalar(k); hook.position.y = -0.006 * k; pivot.add(hook);
+  const cap = new THREE.Mesh(capGeo, M.cap); cap.name = pivot.name + '_cap'; cap.scale.setScalar(k); cap.position.y = -0.017 * k; pivot.add(cap);
+  const ball = new THREE.Mesh(sphereGeo, isRed ? M.red : M.gold);
+  ball.name = pivot.name + '_ball'; ball.scale.setScalar(size); ball.position.y = -0.022 * k - size + 0.004; pivot.add(ball);
+  const info = { pivot, ball, isRed, idx: i + 1, size, t0: -10, amp: 0, axis: rnd() * Math.PI * 2 };
+  pivot.traverse(o => { o.userData.bauble = info; });
+  ornaments.add(pivot); baubles.push(info);
+}
+
+// ---------- string lights ----------
+const lights = new THREE.Group(); lights.name = 'string_lights'; model.add(lights);
+const bulbGeo = new THREE.SphereGeometry(0.008, 12, 8);
+const bulbPositions = [];
+const N_LIGHTS = 44, TURNS = 5;
+for (let i = 0; i < N_LIGHTS; i++) {
+  const t = i / (N_LIGHTS - 1);
+  const y = BASE_Y + 0.02 + t * (TOP - BASE_Y - 0.22);
+  const phi = t * TURNS * Math.PI * 2 + rr(-0.15, 0.15);
+  const rad = R(y) * 0.9 + 0.01;
+  const b = new THREE.Mesh(bulbGeo, M.bulb); b.name = `bulb_${i + 1}`;
+  b.position.set(Math.cos(phi) * rad, y - R(y) * 0.1 + rr(-0.02, 0.02), Math.sin(phi) * rad);
+  lights.add(b); bulbPositions.push(b.position.clone());
+}
+
+// ---------- star ----------
+const starGroup = new THREE.Group(); starGroup.name = 'star';
+const starBulbs = [];
+{
+  const pts = (ro, ri) => { const a = []; for (let k = 0; k < 10; k++) { const r = k % 2 ? ri : ro, ang = Math.PI / 2 + k * Math.PI / 5; a.push(new THREE.Vector2(Math.cos(ang) * r, Math.sin(ang) * r)); } return a; };
+  const outer = pts(0.15, 0.062), inner = pts(0.122, 0.044);
+  const shape = new THREE.Shape(outer); shape.holes.push(new THREE.Path(inner));
+  const g = new THREE.ExtrudeGeometry(shape, { depth: 0.01, bevelEnabled: true, bevelThickness: 0.003, bevelSize: 0.003, bevelSegments: 2 });
+  g.translate(0, 0, -0.005);
+  const star = new THREE.Mesh(g, M.star); star.name = 'star_frame'; starGroup.add(star);
+  const mid = pts(0.136, 0.053);
+  for (let k = 0; k < 10; k++) {
+    const a = mid[k], b = mid[(k + 1) % 10];
+    for (const f of [0, 0.5]) {
+      const bm = new THREE.Mesh(bulbGeo, M.bulb); bm.name = `star_bulb_${k * 2 + (f ? 2 : 1)}`;
+      bm.position.set(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f, 0.01); starGroup.add(bm); starBulbs.push(bm);
+    }
+  }
+  const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.006, 0.12, 8), M.cap); rod.name = 'star_rod';
+  rod.position.y = -0.09; starGroup.add(rod);
+  starGroup.position.y = TOP + 0.15;
+  starGroup.rotation.y = Math.atan2(1, 1.25);
+}
+model.add(starGroup);
+
+// ---------- gifts ----------
+const gifts = new THREE.Group(); gifts.name = 'gifts'; model.add(gifts);
+const loopGeo = new THREE.TorusGeometry(0.032, 0.009, 10, 28);
+function gift(name, w, h, d, paper, ribbon, x, y, z, ry) {
+  const g = new THREE.Group(); g.name = name;
+  const box = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), paper); box.name = name + '_box'; box.position.y = h / 2; g.add(box);
+  const rb = 0.028;
+  const b1 = new THREE.Mesh(new THREE.BoxGeometry(w + 0.004, h + 0.004, rb), ribbon); b1.name = name + '_ribbon_a'; b1.position.y = h / 2; g.add(b1);
+  const b2 = new THREE.Mesh(new THREE.BoxGeometry(rb, h + 0.005, d + 0.005), ribbon); b2.name = name + '_ribbon_b'; b2.position.y = h / 2; g.add(b2);
+  const s = Math.min(w, d) / 0.22;
+  for (const sg of [-1, 1]) {
+    const l = new THREE.Mesh(loopGeo, ribbon); l.name = name + (sg < 0 ? '_bow_l' : '_bow_r');
+    l.scale.set(s, s, 0.6 * s); l.position.set(sg * 0.028 * s, h + 0.022 * s, 0);
+    l.rotation.set(0, sg * 0.5, sg * -0.5); g.add(l);
+  }
+  const knot = new THREE.Mesh(new THREE.SphereGeometry(0.012 * s, 16, 12), ribbon); knot.name = name + '_knot'; knot.position.y = h + 0.006; g.add(knot);
+  g.position.set(x, y, z); g.rotation.y = ry; gifts.add(g); return g;
+}
+gift('gift_1', 0.36, 0.2, 0.26, M.paperRed, M.ribbonGold, 0.36, 0, 0.42, 0.35);
+gift('gift_2', 0.22, 0.22, 0.22, M.paperGold, M.ribbonRed, -0.38, 0, 0.36, -0.45);
+gift('gift_3', 0.13, 0.11, 0.13, M.paperRed, M.ribbonGold, -0.38, 0.222, 0.36, -0.1);
+gift('gift_4', 0.17, 0.13, 0.21, M.paperGold, M.ribbonRed, 0.02, 0, 0.62, 0.9);
+gift('gift_5', 0.2, 0.3, 0.2, M.paperRed, M.ribbonGold, -0.52, 0, -0.2, 0.2);
+gift('gift_6', 0.4, 0.11, 0.3, M.paperGold, M.ribbonRed, 0.52, 0, -0.28, -0.6);
+gift('gift_7', 0.16, 0.16, 0.16, M.paperRed, M.ribbonGold, 0.58, 0, 0.1, 0.25);
+gift('gift_8', 0.3, 0.22, 0.26, M.paperRed, M.ribbonGold, -0.3, 0, -0.46, 0.5);
+gift('gift_9', 0.14, 0.12, 0.14, M.paperGold, M.ribbonRed, -0.3, 0.222, -0.46, 0.9);
+gift('gift_10', 0.26, 0.18, 0.22, M.paperGold, M.ribbonRed, 0.12, 0, -0.56, -0.3);
+gift('gift_11', 0.34, 0.1, 0.24, M.paperRed, M.ribbonGold, -0.06, 0, -0.84, 0.15);
+gift('gift_12', 0.18, 0.26, 0.18, M.paperRed, M.ribbonGold, 0.38, 0, -0.62, 0.7);
+
+stage.setObject(model);
+{ const c = stage._camera, tg = stage._controls.target, d = c.position.distanceTo(tg) * 0.84;
+  c.position.copy(tg).add(new V(0.57, 0.18, 0.82).normalize().multiplyScalar(d)); stage._controls.update(); }
+
+// ---------- scene look (outside the exported model) ----------
+const scene = stage._scene, renderer = stage._renderer, camera = stage._camera;
+renderer.toneMapping = THREE.NeutralToneMapping;
+renderer.toneMappingExposure = 1.05;
+scene.traverse(o => {
+  if (o.isHemisphereLight) { o.intensity = 0.55; o.color.set(0xc9cbe0); o.groundColor.set(0x2a2422); }
+  if (o.isDirectionalLight && o.castShadow) { o.intensity = 2.4; o.color.set(0xfff0dc); }
+  else if (o.isDirectionalLight) { o.intensity = 0.8; o.color.set(0xa9b6ff); }
+  if (o.isMesh && o.material && o.material.isShadowMaterial) o.material.opacity = 0.45;
+});
+// studio environment for reflections on baubles
+{
+  const env = new THREE.Scene();
+  env.add(new THREE.Mesh(new THREE.BoxGeometry(20, 20, 20), new THREE.MeshBasicMaterial({ color: 0x1d1b1f, side: THREE.BackSide })));
+  const panel = (c, x, y, z, w, h) => { const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide })); p.position.set(x, y, z); p.lookAt(0, 0, 0); env.add(p); };
+  panel(0xffffff, 5, 6, 5, 6, 3); panel(0xffd9a8, -6, 2, 3, 3, 5); panel(0x8090c0, 0, 3, -7, 8, 3); panel(0xffb060, 0, -6, 0, 4, 4);
+  const pm = new THREE.PMREMGenerator(renderer);
+  scene.environment = pm.fromScene(env, 0.04).texture;
+  scene.environmentIntensity = 0.7;
+}
+// warm glow inside the tree
+for (const y of [0.75, 1.25, 1.7]) { const pl = new THREE.PointLight(0xffb45a, 0.5, 1.4, 2); pl.position.set(0, y, 0); scene.add(pl); }
+// glow sprites
+const glowTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
+  const g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, 'rgba(255,240,210,1)'); g.addColorStop(0.18, 'rgba(255,200,120,0.7)'); g.addColorStop(1, 'rgba(255,160,60,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c);
+})();
+const glows = new THREE.Group(); scene.add(glows);
+const mkGlow = (pos, size, op) => {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: op }));
+  s.position.copy(pos); s.scale.setScalar(size); glows.add(s); return s;
+};
+const bulbGlows = bulbPositions.map(p => ({ s: mkGlow(p, 0.07, 0.8), ph: rnd() * 6.28, sp: rr(1.5, 3.5) }));
+starGroup.updateMatrixWorld(true);
+const starGlows = starBulbs.map(b => mkGlow(b.getWorldPosition(new V()), 0.06, 0.9));
+const halo = mkGlow(starGroup.position.clone(), 0.42, 0.18);
+
+// ---------- interaction ----------
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+const pickTargets = baubles.map(b => b.ball);
+function pick(e) {
+  const r = stage.getBoundingClientRect();
+  ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  const hit = ray.intersectObjects(pickTargets, false)[0];
+  return hit ? hit.object.userData.bauble : null;
+}
+let down = null, hovered = null, soundOn = true, actx = null, count = 0;
+const lastEl = document.getElementById('last'), countEl = document.getElementById('count'), soundBtn = document.getElementById('sound');
+soundBtn.onclick = () => { soundOn = !soundOn; soundBtn.textContent = 'Sound: ' + (soundOn ? 'on' : 'off'); };
+function chime(isRed) {
+  if (!soundOn) return;
+  actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+  const now = actx.currentTime, f = isRed ? 784 : 1046.5;
+  [1, 2.76, 5.4].forEach((m, k) => {
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = 'sine'; o.frequency.value = f * m;
+    g.gain.setValueAtTime(0.0001, now); g.gain.exponentialRampToValueAtTime(0.18 / (k + 1), now + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 1.6 / (k + 1));
+    o.connect(g).connect(actx.destination); o.start(now); o.stop(now + 1.7);
+  });
+}
+stage.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY }; });
+stage.addEventListener('pointermove', e => {
+  const b = pick(e);
+  if (b !== hovered) { hovered = b; stage.classList.toggle('hovering', !!b); }
+});
+stage.addEventListener('pointerup', e => {
+  if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) return;
+  const b = pick(e); if (!b) return;
+  b.t0 = performance.now() / 1000; b.amp = 0.45; b.axis = Math.atan2(b.pivot.position.z, b.pivot.position.x) + Math.PI / 2;
+  chime(b.isRed);
+  count++; countEl.textContent = count;
+  lastEl.textContent = (b.isRed ? 'Red' : 'Gold') + ' · ' + String(b.idx).padStart(2, '0');
+});
+
+// ---------- animation ----------
+function tick() {
+  const t = performance.now() / 1000;
+  for (const b of baubles) {
+    const dt = t - b.t0;
+    const hoverS = b === hovered ? 1.12 : 1;
+    if (dt < 4) {
+      const a = b.amp * Math.exp(-dt * 1.3) * Math.sin(dt * 8);
+      b.pivot.rotation.set(Math.cos(b.axis) * a, 0, Math.sin(b.axis) * a);
+      const pop = 1 + 0.25 * Math.exp(-dt * 6) * Math.sin(Math.min(dt * 18, Math.PI));
+      b.ball.scale.setScalar(b.size * pop * hoverS);
+    } else {
+      b.pivot.rotation.set(0, 0, 0);
+      b.ball.scale.setScalar(b.size * hoverS);
+    }
+  }
+  for (const g of bulbGlows) g.s.material.opacity = 0.55 + 0.35 * Math.sin(t * g.sp + g.ph);
+  halo.material.opacity = 0.16 + 0.04 * Math.sin(t * 1.3);
+  requestAnimationFrame(tick);
+}
+tick();
+</script>
+</body>
+</html>
