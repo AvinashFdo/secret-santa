@@ -167,13 +167,15 @@ Anything else gets a 404.
 
 ## Environment variables
 
+**Leave unused variables out, don't set them to empty.** An empty value (`AUTH_URL=`) still counts as set. For example, an empty `AUTH_URL` or `AUTH_TRUST_HOST` makes Auth.js reject every request with `UntrustedHost`. The optional variables in `.env.local.example` are commented out for this reason; uncomment only the ones you use.
+
 | Variable | Local (`.env.local`) | Amplify (Console → Hosting → Environment variables) | Notes |
 |---|---|---|---|
 | `AUTH_SECRET` | required | required | `npx auth secret`. Encrypts the session cookie. Use a different value per environment. |
 | `AUTH_MICROSOFT_ENTRA_ID_ID` | required for real sign-in | required | App registration → Application (client) ID. |
 | `AUTH_MICROSOFT_ENTRA_ID_SECRET` | required for real sign-in | required | App registration → Certificates & secrets → secret **Value**. |
-| `AUTH_URL` | optional (`http://localhost:3000`) | required | Public origin, e.g. `https://santa.example.com`. |
-| `AUTH_TRUST_HOST` | optional | required (`true`) | Amplify sits behind CloudFront. |
+| `AUTH_URL` | leave out (if set, must match the dev server's port) | required | Public origin, e.g. `https://santa.example.com`. |
+| `AUTH_TRUST_HOST` | leave out | required: `true` | **Amplify only.** Amplify sits behind CloudFront; `npm run dev` already trusts localhost. |
 | `SANTA_TABLE_NAME` | required | required | DynamoDB table name. |
 | `SANTA_AWS_REGION` | required | required | DynamoDB region. Not `AWS_*`: Amplify rejects that prefix. |
 | `ADMIN_EMAILS` | optional | required for export | Comma-separated. |
@@ -188,7 +190,7 @@ AWS credentials:
 
 ## Deploying on AWS Amplify
 
-`amplify.yml` installs Node 22, then copies the server-side variables from the build environment into `.env.production` before `npm run build`. Amplify doesn't pass Console environment variables to the Next.js SSR runtime on its own. Only the variables listed in `amplify.yml` are copied; the two dev-only ones are deliberately not.
+`amplify.yml` installs Node 22, then copies the server-side variables from the build environment into `.env.production` before `npm run build`. Amplify doesn't pass Console environment variables to the Next.js SSR runtime on its own. Set `AUTH_TRUST_HOST=true` there; it's required on Amplify only. Only the variables listed in `amplify.yml` are copied; the two dev-only ones are deliberately not.
 
 ## Local development
 
@@ -200,7 +202,7 @@ npm install
 cp .env.local.example .env.local
 ```
 
-Fill in `.env.local`, then:
+Fill in the required values in `.env.local`. Leave the optional ones commented out unless you need them. Then:
 
 ```bash
 npm run dev
