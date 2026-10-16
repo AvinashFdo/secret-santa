@@ -1,0 +1,25 @@
+version: 1
+frontend:
+  phases:
+    preBuild:
+      commands:
+        # Next.js 16 needs Node 20.9+.
+        - nvm install 22
+        - nvm use 22
+        - npm ci
+    build:
+      commands:
+        # Amplify doesn't expose Console environment variables to the Next.js
+        # SSR runtime, only to the build. Copy the server-side ones into
+        # .env.production so the server can read them at runtime.
+        # DEV_FAKE_USER_EMAIL and SANTA_DYNAMODB_ENDPOINT are deliberately not listed.
+        - env | grep -E '^(AUTH_SECRET|AUTH_MICROSOFT_ENTRA_ID_ID|AUTH_MICROSOFT_ENTRA_ID_SECRET|AUTH_URL|AUTH_TRUST_HOST|SANTA_TABLE_NAME|SANTA_AWS_REGION|ADMIN_EMAILS|ADMIN_SECRET)=' >> .env.production
+        - npm run build
+  artifacts:
+    baseDirectory: .next
+    files:
+      - "**/*"
+  cache:
+    paths:
+      - node_modules/**/*
+      - .next/cache/**/*

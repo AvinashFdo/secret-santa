@@ -1,22 +1,222 @@
 # Secret Santa card
 
-Next.js (App Router, TypeScript) build of `design_handoff_secret_santa_card/`.
+Next.js 16 (App Router, TypeScript) build of `design_handoff_secret_santa_card/`, with Microsoft sign-in (Auth.js v5, Entra ID) and DynamoDB storage.
 
-```bash
-npm install
-npm run dev
-```
+- Employees sign in with their NEXT (`nexteducationgroup.com`) or NEXT Campus (`next.lk`) Microsoft account.
+- They open their card, pick an ornament, and see who they're buying for.
+- The recipient's name never reaches the browser before the pick is recorded in DynamoDB. The first pick wins, and DynamoDB enforces that.
 
-Open http://localhost:3000. It redirects to the demo link `/santa/demo`.
+## Routes
+
+| Route | What it does |
+|---|---|
+| `/` | Redirects to `/santa` (`next.config.ts`). |
+| `/signin` | Sign-in screen in the card's style. Signed-in users are sent on to `/santa`. |
+| `/santa` | The card. No session → `/signin`. Signed in but no row in the table → "You're not on the Secret Santa list". |
+| `/api/auth/*` | Auth.js (sign-in callback, sign-out). |
+| `/api/admin/export` | Admin CSV export (see below). |
 
 ## Where things live
 
-- `src/lib/assignment.ts` (server-only): the data layer, currently backed by mock data.
-  - `getAssignmentForUser(token)` returns the employee's name, plus the recipient only if they have already revealed.
-  - `revealAssignment(token, index)` locks the pick in (first pick wins) and returns the recipient.
-  - Swap the real API or database calls in here. The reveal lock is an in-memory **placeholder**: it resets when the server restarts.
-- `src/app/santa/[token]/actions.ts`: the `revealPick` Server Action. It is the only path that sends the recipient to a client that hasn't revealed yet.
-- `src/components/secret-santa-card/useRevealGame.ts`: the game rules (open once, pick once, show the recipient after the crack animation and the server's answer).
-- `src/components/santa-tree/`: the reusable 3D tree. It only renders and reports clicks; see `SantaTreeProps`.
+```
+src/
+├── auth.ts                         Auth.js config: Entra ID provider, tenant gate (signIn callback), JWT session
+├── app/
+│   ├── auth-actions.ts             signInWithMicrosoft / signOutUser Server Actions
+│   ├── signin/page.tsx             sign-in screen
+│   ├── santa/page.tsx              the card page (protected)
+│   ├── santa/actions.ts            revealPick Server Action: reads the session itself
+│   ├── api/auth/[...nextauth]/route.ts
+│   └── api/admin/export/route.ts   admin CSV export
+├── lib/
+│   ├── constants.ts                ALLOWED_TENANT_IDS, tenant → email domain map, issuer
+│   ├── assignment.ts               server-only data layer: getAssignmentForUser / revealAssignment
+│   ├── auth/claims.ts              pure ID-token checks (tenant gate, identity key)
+│   ├── auth/session.ts             server-only getCurrentUserEmail(): the only identity source
+│   └── db/assignmentsTable.ts      server-only DynamoDB access (conditional "first pick wins" write)
+└── components/                     card-ui (shared look), secret-santa-card, santa-tree (3D), signin
+scripts/seed.ts                     CSV → DynamoDB seeder
+amplify.yml                         Amplify build spec (writes server env vars into .env.production)
+```
 
-To replay a pick, restart the dev server, or open a different link such as `/santa/another-token`.
+## Sign-in (Microsoft Entra ID, multi-tenant)
+
+### App registration (once)
+
+1. In the Entra admin center of one tenant (e.g. NEXT), go to App registrations → New registration.
+2. Supported account types: **Accounts in any organizational directory (Multitenant)**.
+3. Redirect URI (Web):
+   - `https://<your-domain>/api/auth/callback/microsoft-entra-id`
+   - also `http://localhost:3000/api/auth/callback/microsoft-entra-id` for local testing
+4. Certificates & secrets → New client secret. Put the secret's **Value** in `AUTH_MICROSOFT_ENTRA_ID_SECRET`.
+5. Copy the Application (client) ID into `AUTH_MICROSOFT_ENTRA_ID_ID`.
+6. The app is used by the other tenant (NEXT Campus) too. If that tenant blocks user consent, an admin there must grant consent once: `https://login.microsoftonline.com/68b3ba5d-fab9-4be9-af7a-d2032800fd0b/adminconsent?client_id=<client id>`.
+
+### How the multi-tenant validation works
+
+- The provider uses the `/organizations` authority: `https://login.microsoftonline.com/organizations/v2.0`. There's no trailing slash, because Auth.js compares the issuer exactly.
+- Microsoft's `/organizations` discovery document has a templated issuer (`https://login.microsoftonline.com/{tenantid}/v2.0`). A fixed issuer check can't match it.
+- Auth.js handles this itself. For `microsoft-entra-id`, `@auth/core`:
+  1. reads `tid` from the ID token returned by the token endpoint,
+  2. fetches that tenant's discovery document,
+  3. validates the token's `iss` against `https://login.microsoftonline.com/<tid>/v2.0`.
+- The code is in `@auth/core/lib/actions/callback/oauth/callback.js`, in the `case "microsoft-entra-id"` branch.
+- That check only proves the token is from *some* Entra tenant. So the `signIn` callback (`src/lib/auth/claims.ts`) then **fails closed** unless all of these hold:
+  - `tid` is in `ALLOWED_TENANT_IDS`. A missing `tid` is a rejection.
+  - `iss` equals that tenant's issuer.
+  - The identity's email domain is the one belonging to that tenant (`a7cf…` → `nexteducationgroup.com`, `68b3…` → `next.lk`).
+- The identity key is the lowercased `email` claim, falling back to `preferred_username`. It's stored in the encrypted session JWT.
+- Server code reads identity only through `getCurrentUserEmail()`, never from the URL or a client argument.
+- The sign-in request uses PKCE, `state` and `nonce`.
+
+## DynamoDB
+
+### Table
+
+One table. The partition key is `email` (string, lowercase). Other attributes:
+
+- `name`
+- `recipientName`
+- `recipientEmail`
+- `hasRevealed` (bool)
+- `pickedIndex` (number)
+- `revealedAt` (ISO string)
+
+AWS CLI:
+
+```bash
+aws dynamodb create-table --table-name secret-santa --attribute-definitions AttributeName=email,AttributeType=S --key-schema AttributeName=email,KeyType=HASH --billing-mode PAY_PER_REQUEST --region <region>
+```
+
+Optional, but recommended, so an accidental `--force` re-seed can be undone:
+
+```bash
+aws dynamodb update-continuous-backups --table-name secret-santa --point-in-time-recovery-specification PointInTimeRecoveryEnabled=true --region <region>
+```
+
+Or in the console: DynamoDB → Create table:
+
+- Table name: `secret-santa`
+- Partition key: `email` (String), no sort key
+- Table settings: Customize → Capacity mode: On-demand
+
+Then set `SANTA_TABLE_NAME` and `SANTA_AWS_REGION`.
+
+### "First pick wins"
+
+`recordPick` uses `UpdateItem` with `ConditionExpression: attribute_exists(email) AND attribute_not_exists(revealedAt)`.
+
+- `attribute_not_exists(revealedAt)` makes the first pick permanent.
+- `attribute_exists(email)` stops `UpdateItem` from creating a row for someone who isn't on the list.
+
+If the condition fails, the already-stored row is returned (via `ReturnValuesOnConditionCheckFailure`, falling back to a consistent read), never overwritten.
+
+### IAM
+
+The app's runtime role (the Amplify compute role) needs only this. Replace the placeholders:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": ["dynamodb:GetItem", "dynamodb:UpdateItem", "dynamodb:Scan"],
+      "Resource": "arn:aws:dynamodb:<region>:<account-id>:table/secret-santa"
+    }
+  ]
+}
+```
+
+The seed script runs with *your* local credentials and needs `dynamodb:BatchGetItem` and `dynamodb:PutItem` on the same table. Don't give those to the app role.
+
+### Seeding
+
+```bash
+npm run seed -- path/to/assignments.csv --dry-run
+```
+
+```bash
+npm run seed -- path/to/assignments.csv
+```
+
+- **CSV columns:** `name,email,recipientName,recipientEmail`. Emails are lowercased.
+- **Validation:** every row must
+  - have no self-match,
+  - have every email appear exactly once as a giver and once as a receiver,
+  - use only `nexteducationgroup.com` or `next.lk` addresses,
+  - give each `recipientName` that matches the recipient's own row.
+- **Overwrites:** refused if any row already exists, unless you pass `--force`. `--force` resets those people's reveal state.
+- **Privacy:** it never prints assignments. Errors mention row numbers only. Keep the CSV out of the repo.
+- **Settings:** it reads `SANTA_TABLE_NAME` / `SANTA_AWS_REGION` from the environment or `.env.local`, and uses the default AWS credential chain (e.g. `aws sso login`).
+
+## Admin export
+
+```bash
+curl -H "x-admin-secret: $ADMIN_SECRET" -b "<your session cookie>" https://<domain>/api/admin/export
+```
+
+Add `?view=unrevealed` to get only people who haven't picked yet. The CSV columns are `giver,receiver,hasRevealed` (emails).
+
+Both checks are required:
+
+- the signed-in user's email is in `ADMIN_EMAILS`, and
+- the `x-admin-secret` header matches `ADMIN_SECRET`.
+
+Anything else gets a 404.
+
+## Environment variables
+
+| Variable | Local (`.env.local`) | Amplify (Console → Hosting → Environment variables) | Notes |
+|---|---|---|---|
+| `AUTH_SECRET` | required | required | `npx auth secret`. Encrypts the session cookie. Use a different value per environment. |
+| `AUTH_MICROSOFT_ENTRA_ID_ID` | required for real sign-in | required | App registration → Application (client) ID. |
+| `AUTH_MICROSOFT_ENTRA_ID_SECRET` | required for real sign-in | required | App registration → Certificates & secrets → secret **Value**. |
+| `AUTH_URL` | optional (`http://localhost:3000`) | required | Public origin, e.g. `https://santa.example.com`. |
+| `AUTH_TRUST_HOST` | optional | required (`true`) | Amplify sits behind CloudFront. |
+| `SANTA_TABLE_NAME` | required | required | DynamoDB table name. |
+| `SANTA_AWS_REGION` | required | required | DynamoDB region. Not `AWS_*`: Amplify rejects that prefix. |
+| `ADMIN_EMAILS` | optional | required for export | Comma-separated. |
+| `ADMIN_SECRET` | optional | required for export | 16+ characters, e.g. `openssl rand -hex 32`. Use letters/digits only (it's written to a dotenv file). |
+| `DEV_FAKE_USER_EMAIL` | optional | **never** | Dev-only sign-in bypass; ignored outside `npm run dev`. |
+| `SANTA_DYNAMODB_ENDPOINT` | optional | **never** | Dev-only local DynamoDB endpoint. |
+
+AWS credentials:
+
+- **Production:** no access keys. Attach the IAM policy above to the Amplify **compute role** (App settings → IAM roles → Compute role).
+- **Locally:** the default credential chain (`aws sso login`, `~/.aws/credentials`, …).
+
+## Deploying on AWS Amplify
+
+`amplify.yml` installs Node 22, then copies the server-side variables from the build environment into `.env.production` before `npm run build`. Amplify doesn't pass Console environment variables to the Next.js SSR runtime on its own. Only the variables listed in `amplify.yml` are copied; the two dev-only ones are deliberately not.
+
+## Local development
+
+```bash
+npm install
+```
+
+```bash
+cp .env.local.example .env.local
+```
+
+Fill in `.env.local`, then:
+
+```bash
+npm run dev
+```
+
+**Without Microsoft sign-in:**
+
+1. Set `DEV_FAKE_USER_EMAIL` to an email that has a row in your dev table.
+2. Run `npm run dev`. You're treated as that user; `/signin` is skipped.
+3. Change the variable (Next reloads `.env.local`) to act as someone else, or clear it to use real sign-in.
+
+This only works in `npm run dev`. Production builds compile the check out.
+
+**Without an AWS table:** run DynamoDB Local (or another emulator) on port 8000.
+
+1. Set `SANTA_DYNAMODB_ENDPOINT=http://localhost:8000`.
+2. Set dummy `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` in `.env.local`.
+3. Create the table with the CLI command above plus `--endpoint-url http://localhost:8000`.
+4. Seed with `npm run seed`.

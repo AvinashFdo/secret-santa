@@ -1,3 +1,14 @@
+:root {
+  /* Design tokens from design_handoff_secret_santa_card. */
+  --gold-line: oklch(0.78 0.11 80);   /* #DCAF61 */
+  --gold-stamp: oklch(0.80 0.11 82);  /* #E1B767 */
+  --gold-text: oklch(0.86 0.10 84);   /* #F0CC83 */
+  --foil: linear-gradient(100deg, oklch(0.92 0.09 90) 0%, oklch(0.76 0.13 78) 45%, oklch(0.90 0.10 88) 70%, oklch(0.72 0.12 72) 100%);
+  --serif: var(--font-playfair), "Playfair Display", serif;
+  --sans: var(--font-inter), "Inter", -apple-system, sans-serif;
+  --mono: var(--font-space-mono), "Space Mono", monospace;
+}
+
 html,
 body {
   margin: 0;

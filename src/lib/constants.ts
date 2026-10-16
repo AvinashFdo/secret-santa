@@ -1,0 +1,21 @@
+// Shared constants. Plain module (no "server-only") so scripts/seed.ts can use it too.
+
+/** Entra ID tenants allowed to sign in, mapped to the only email domain each may use. */
+export const TENANT_EMAIL_DOMAINS: Readonly<Record<string, string>> = {
+  // NEXT
+  "a7cf7fea-aba1-434b-bb71-a2dba8ee2cfc": "nexteducationgroup.com",
+  // NEXT Campus
+  "68b3ba5d-fab9-4be9-af7a-d2032800fd0b": "next.lk",
+};
+
+export const ALLOWED_TENANT_IDS: readonly string[] = Object.keys(TENANT_EMAIL_DOMAINS);
+
+export const ALLOWED_EMAIL_DOMAINS: readonly string[] = Object.values(TENANT_EMAIL_DOMAINS);
+
+/** Multi-tenant ("work or school accounts in any directory") authority. The
+ *  tenant allow-list above is what limits sign-in to our two directories.
+ *  No trailing slash: Auth.js compares it exactly against Microsoft's metadata. */
+export const ENTRA_ORGANIZATIONS_ISSUER = "https://login.microsoftonline.com/organizations/v2.0";
+
+/** Number of baubles on the tree (see components/santa-tree). */
+export const ORNAMENT_COUNT = 10;

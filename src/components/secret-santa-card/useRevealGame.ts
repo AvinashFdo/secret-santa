@@ -10,8 +10,9 @@ export interface RevealResult {
   pickedIndex: number;
 }
 
-/** Records the pick on the server and returns the recipient (null = refused). */
-export type RevealFn = (token: string, pickedIndex: number) => Promise<RevealResult | null>;
+/** Records the pick on the server and returns the recipient (null = refused).
+ *  Identity is resolved on the server, so only the ornament is sent. */
+export type RevealFn = (pickedIndex: number) => Promise<RevealResult | null>;
 
 export interface RevealGameState {
   opened: boolean;
@@ -58,7 +59,7 @@ function initState(initialReveal: RevealResult | null): RevealGameState {
 }
 
 /** The card's rules: open once, pick once, and show the recipient after the crack. */
-export function useRevealGame(token: string, initialReveal: RevealResult | null, onReveal: RevealFn) {
+export function useRevealGame(initialReveal: RevealResult | null, onReveal: RevealFn) {
   const [state, dispatch] = useReducer(reducer, initialReveal, initState);
 
   useEffect(() => {
@@ -73,12 +74,12 @@ export function useRevealGame(token: string, initialReveal: RevealResult | null,
     (index: number) => {
       if (!state.opened || state.hasRevealed) return;
       dispatch({ type: "pick", index });
-      onReveal(token, index).then(
+      onReveal(index).then(
         (r) => dispatch(r ? { type: "revealed", recipientName: r.recipientName } : { type: "failed" }),
         () => dispatch({ type: "failed" }),
       );
     },
-    [state.opened, state.hasRevealed, token, onReveal],
+    [state.opened, state.hasRevealed, onReveal],
   );
 
   // The result shows only once the crack has played AND the server has answered.
