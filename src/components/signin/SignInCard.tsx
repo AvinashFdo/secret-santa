@@ -20,7 +20,7 @@ export function SignInCard({ action, message }: { action: () => Promise<void>; m
             <span className={styles.dividerDiamond} />
             <span className={styles.dividerLine} />
           </div>
-          <p className={styles.lead}>Sign in with your NEXT or NEXT Campus account to open your card.</p>
+          <p className={styles.lead}>Sign in with your Microsoft account to open your card.</p>
           <form action={action}>
             <button type="submit" className={styles.button}>
               Sign in with Microsoft
@@ -33,6 +33,7 @@ export function SignInCard({ action, message }: { action: () => Promise<void>; m
           )}
         </div>
       </div>
+      <p className={ui.quietText}>NEXT Education Group · NEXT Campus</p>
     </main>
   );
 }

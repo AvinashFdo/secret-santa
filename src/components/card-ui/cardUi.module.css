@@ -63,3 +63,13 @@
 }
 .quietLink:hover,
 .quietLink:focus-visible { color: var(--gold-text); }
+
+/* Same look and position as .quietLink, for plain (non-interactive) text. */
+.quietText {
+  margin: 0;
+  font: 700 11px/1 var(--mono);
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: oklch(0.84 0.10 84 / 0.7);
+  padding: 6px 4px;
+}

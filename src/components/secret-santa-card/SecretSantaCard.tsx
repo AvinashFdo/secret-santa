@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { CardDecor, SNOW_COVER, SNOW_MESSAGE, SNOW_TREE, Stamp } from "@/components/card-ui/decor";
 import ui from "@/components/card-ui/cardUi.module.css";
 import { SantaTree, type Ornament } from "@/components/santa-tree";
+import { MIN_GIFT_VALUE_TEXT } from "@/lib/constants";
 import { useRevealGame, type RevealFn, type RevealResult } from "./useRevealGame";
 import styles from "./SecretSantaCard.module.css";
 
@@ -142,7 +143,7 @@ function Card({ employeeName, initialReveal, onReveal, avail }: Omit<SecretSanta
                 <span className={styles.headingTitle}>Secret Santa</span>
               </h1>
               <p className={styles.blurb}>
-                Every ornament looks the same from here — only your click reveals who&apos;s waiting.
+                Every ornament looks the same from here. Only your click reveals who&apos;s waiting.
               </p>
               <div className={styles.choosingAs}>
                 Choosing as <span className={styles.choosingName}>{employeeName}</span>
@@ -151,8 +152,8 @@ function Card({ employeeName, initialReveal, onReveal, avail }: Omit<SecretSanta
                 {pickedIndex === null && (
                   <p className={styles.helper}>
                     {wide
-                      ? "Tap any ornament on the tree — go with your gut. You only get one pick."
-                      : "Tap any ornament on the tree below — go with your gut. You only get one pick."}
+                      ? "Tap any ornament on the tree. Go with your gut. You only get one pick."
+                      : "Tap any ornament on the tree below. Go with your gut. You only get one pick."}
                   </p>
                 )}
                 {phase === "revealed" && (
@@ -162,7 +163,8 @@ function Card({ employeeName, initialReveal, onReveal, avail }: Omit<SecretSanta
                     </div>
                     <div className={styles.resultLabel}>You are giving a gift to</div>
                     <div className={styles.recipient}>{recipientName}</div>
-                    <div className={styles.finePrint}>This result can&apos;t be changed — no re-picking.</div>
+                    <div className={styles.finePrint}>This result can&apos;t be changed. No re-picking.</div>
+                    <div className={`${styles.finePrint} ${styles.minGift}`}>Minimum gift value: {MIN_GIFT_VALUE_TEXT}</div>
                   </div>
                 )}
                 {phase === "error" && (
