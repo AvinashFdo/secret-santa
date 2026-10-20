@@ -1,8 +1,8 @@
 import { Suspense } from "react";
 import ui from "@/components/card-ui/cardUi.module.css";
+import { SignOutButton } from "@/components/card-ui/SignOutButton";
 import { SecretSantaCard } from "@/components/secret-santa-card/SecretSantaCard";
 import { getAssignmentForUser } from "@/lib/assignment";
-import { signOutUser } from "@/app/auth-actions";
 import { revealPick } from "./actions";
 
 export const metadata = { robots: { index: false, follow: false } };
@@ -25,13 +25,7 @@ async function Assignment() {
       employeeName={assignment.employeeName}
       initialReveal={assignment.reveal}
       onReveal={revealPick}
-      footer={
-        <form action={signOutUser}>
-          <button type="submit" className={ui.quietLink}>
-            Sign out
-          </button>
-        </form>
-      }
+      footer={<SignOutButton />}
     />
   );
 }
@@ -39,9 +33,15 @@ async function Assignment() {
 function NotOnList() {
   return (
     <main className={ui.page}>
-      <p style={{ margin: 0, font: "italic 400 20px/1.5 var(--serif)", color: "oklch(0.92 0.025 82)", textAlign: "center" }}>
-        You&apos;re not on the Secret Santa list.
-      </p>
+      <div style={{ textAlign: "center" }}>
+        <p style={{ margin: 0, font: "italic 400 20px/1.5 var(--serif)", color: "oklch(0.92 0.025 82)" }}>
+          You&apos;re not on the Secret Santa list.
+        </p>
+        <p style={{ margin: "8px 0 0", font: "400 14px/1.5 var(--sans)", color: "oklch(0.84 0.03 80)" }}>
+          Signed in with the wrong account? Sign out and try again.
+        </p>
+      </div>
+      <SignOutButton />
     </main>
   );
 }

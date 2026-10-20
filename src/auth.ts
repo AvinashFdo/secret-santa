@@ -15,6 +15,11 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       issuer: ENTRA_ORGANIZATIONS_ISSUER,
       // Default is PKCE only; nonce also binds the ID token to this sign-in attempt.
       checks: ["pkce", "state", "nonce"],
+      // Always show Microsoft's account picker. Our sign-out only clears our own
+      // session cookie, and Microsoft would otherwise silently reuse the
+      // browser's signed-in account, so a wrong account could never be swapped.
+      // Deep-merged with the provider's defaults (scope is kept).
+      authorization: { params: { prompt: "select_account" } },
       // Replaces the default, which fetches the Graph profile photo into the session.
       profile(claims) {
         return { id: claims.sub, name: claims.name, email: identityFromClaims(claims), image: null };
