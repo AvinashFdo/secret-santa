@@ -14,27 +14,35 @@ Next.js 16 (App Router, TypeScript) build of `design_handoff_secret_santa_card/`
 | `/signin` | Sign-in screen in the card's style. Signed-in users are sent on to `/santa`. |
 | `/santa` | The card. No session → `/signin`. Signed in but no row in the table → "You're not on the Secret Santa list". |
 | `/api/auth/*` | Auth.js (sign-in callback, sign-out). |
-| `/api/admin/export` | Admin CSV export (see below). |
+| `/admin` | Read-only admin overview (see below). Not an admin → standard 404. |
+| `/admin/export` | Admin CSV download from the browser (admin session). |
+| `/api/admin/export` | Admin CSV export for scripts (session + header secret). |
 
 ## Where things live
 
 ```
 src/
 ├── auth.ts                         Auth.js config: Entra ID provider, tenant gate (signIn callback), JWT session
+├── proxy.ts                        admin gate for /admin/*: real 404 for non-admins, before rendering
 ├── app/
 │   ├── auth-actions.ts             signInWithMicrosoft / signOutUser Server Actions
 │   ├── signin/page.tsx             sign-in screen
 │   ├── santa/page.tsx              the card page (protected)
 │   ├── santa/actions.ts            revealPick Server Action: reads the session itself
+│   ├── admin/page.tsx              read-only admin overview
+│   ├── admin/export/route.ts       admin CSV download (browser, admin session)
 │   ├── api/auth/[...nextauth]/route.ts
-│   └── api/admin/export/route.ts   admin CSV export
+│   └── api/admin/export/route.ts   admin CSV export (curl, session + header secret)
 ├── lib/
 │   ├── constants.ts                ALLOWED_TENANT_IDS, tenant → email domain map, issuer
 │   ├── assignment.ts               server-only data layer: getAssignmentForUser / revealAssignment
+│   ├── admin.ts                    server-only admin helpers: requireAdmin, page data, CSV export
+│   ├── auth/admins.ts              ADMIN_EMAILS check (shared by proxy + server)
+│   ├── auth/devFakeUser.ts         DEV_FAKE_USER_EMAIL rule, development only (shared by proxy + server)
 │   ├── auth/claims.ts              pure ID-token checks (tenant gate, identity key)
 │   ├── auth/session.ts             server-only getCurrentUserEmail(): the only identity source
 │   └── db/assignmentsTable.ts      server-only DynamoDB access (conditional "first pick wins" write)
-└── components/                     card-ui (shared look), secret-santa-card, santa-tree (3D), signin
+└── components/                     card-ui (shared look), secret-santa-card, santa-tree (3D), signin, admin
 scripts/seed.ts                     CSV → DynamoDB seeder
 amplify.yml                         Amplify build spec (writes server env vars into .env.production)
 ```
@@ -150,18 +158,38 @@ npm run seed -- path/to/assignments.csv
 - **Privacy:** it never prints assignments. Errors mention row numbers only. Keep the CSV out of the repo.
 - **Settings:** it reads `SANTA_TABLE_NAME` / `SANTA_AWS_REGION` from the environment or `.env.local`, and uses the default AWS credential chain (e.g. `aws sso login`).
 
-## Admin export
+## Admin page and exports
 
-```bash
-curl -H "x-admin-secret: $ADMIN_SECRET" -b "<your session cookie>" https://<domain>/api/admin/export
-```
+### `/admin` (read-only)
 
-Add `?view=unrevealed` to get only people who haven't picked yet. The CSV columns are `giver,receiver,hasRevealed` (emails).
+- **Who gets in:** only signed-in users whose email is in `ADMIN_EMAILS` (comma-separated, case-insensitive). If `ADMIN_EMAILS` is unset or empty, nobody does. `DEV_FAKE_USER_EMAIL` counts only under `npm run dev`, as everywhere else.
+- **Everyone else, including signed-out users:** gets Next's standard not-found page with a 404 status, the same body as an unknown URL.
+- **What it shows:**
+  - "X of Y opened" with a progress bar, also split by domain.
+  - A **Pending** list (name, email, domain), sorted by name.
+  - An **Opened** list (adds the time they opened, in your local time), most recent first.
+- **Copy pending emails** copies the pending addresses separated by `; `, for Outlook.
+- **Show pairs** (off by default, `?pairs=1` in the URL) adds a Giver → Receiver column. When it's off, the server doesn't put any recipient names or emails in the response at all.
+- **Read-only:** nothing on the page changes data.
 
-Both checks are required:
+How the gate works:
 
-- the signed-in user's email is in `ADMIN_EMAILS`, and
-- the `x-admin-secret` header matches `ADMIN_SECRET`.
+- `src/proxy.ts` checks the session cookie (or the dev fake user) *before* rendering. It rewrites non-admins to a path with no route, so Next returns its normal 404.
+- The page and `/admin/export` re-check with `requireAdmin()` as a second layer.
+- The check has to live in Proxy because a `notFound()` inside the page can only stream a 404 page with status 200 once the layout has started streaming (Cache Components).
+
+One header still differs from an unknown URL: Next always adds an `x-middleware-rewrite` header to Proxy rewrites, and there is no setting to remove it. The status and body are identical.
+
+### CSV exports
+
+Both return the columns `giver,receiver,hasRevealed,revealedAt` (emails). Add `?view=unrevealed` for pending people only.
+
+- **From the browser:** the Download buttons on `/admin` use `/admin/export`. It needs only the signed-in admin session.
+- **For scripts:** `/api/admin/export` requires both a signed-in user in `ADMIN_EMAILS` and the `x-admin-secret` header matching `ADMIN_SECRET`:
+
+  ```bash
+  curl -H "x-admin-secret: $ADMIN_SECRET" -b "<your session cookie>" https://<domain>/api/admin/export
+  ```
 
 Anything else gets a 404.
 
@@ -178,7 +206,7 @@ Anything else gets a 404.
 | `AUTH_TRUST_HOST` | leave out | required: `true` | **Amplify only.** Amplify sits behind CloudFront; `npm run dev` already trusts localhost. |
 | `SANTA_TABLE_NAME` | required | required | DynamoDB table name. |
 | `SANTA_AWS_REGION` | required | required | DynamoDB region. Not `AWS_*`: Amplify rejects that prefix. |
-| `ADMIN_EMAILS` | optional | required for export | Comma-separated. |
+| `ADMIN_EMAILS` | optional | required for `/admin` and exports | Comma-separated, case-insensitive. Unset or empty → nobody is an admin. |
 | `ADMIN_SECRET` | optional | required for export | 16+ characters, e.g. `openssl rand -hex 32`. Use letters/digits only (it's written to a dotenv file). |
 | `DEV_FAKE_USER_EMAIL` | optional | **never** | Dev-only sign-in bypass; ignored outside `npm run dev`. |
 | `SANTA_DYNAMODB_ENDPOINT` | optional | **never** | Dev-only local DynamoDB endpoint. |
