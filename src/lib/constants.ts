@@ -1,16 +1,19 @@
 // Shared constants. Plain module (no "server-only") so scripts/seed.ts can use it too.
 
-/** Entra ID tenants allowed to sign in, mapped to the only email domain each may use. */
-export const TENANT_EMAIL_DOMAINS: Readonly<Record<string, string>> = {
+/** Entra ID tenants allowed to sign in, each mapped to the ONLY email domains
+ *  it may use. Domains are matched exactly (the whole part after the @), so a
+ *  domain is only valid together with its own tenant. */
+export const TENANT_EMAIL_DOMAINS: Readonly<Record<string, readonly string[]>> = {
   // NEXT
-  "a7cf7fea-aba1-434b-bb71-a2dba8ee2cfc": "nexteducationgroup.com",
+  "a7cf7fea-aba1-434b-bb71-a2dba8ee2cfc": ["nexteducationgroup.com", "leadershiplab.me"],
   // NEXT Campus
-  "68b3ba5d-fab9-4be9-af7a-d2032800fd0b": "next.lk",
+  "68b3ba5d-fab9-4be9-af7a-d2032800fd0b": ["next.lk", "londonmet.next.lk"],
 };
 
 export const ALLOWED_TENANT_IDS: readonly string[] = Object.keys(TENANT_EMAIL_DOMAINS);
 
-export const ALLOWED_EMAIL_DOMAINS: readonly string[] = Object.values(TENANT_EMAIL_DOMAINS);
+/** Every domain across all tenants (for checks with no tenant, e.g. the seed CSV). */
+export const ALLOWED_EMAIL_DOMAINS: readonly string[] = Object.values(TENANT_EMAIL_DOMAINS).flat();
 
 /** Multi-tenant ("work or school accounts in any directory") authority. The
  *  tenant allow-list above is what limits sign-in to our two directories.

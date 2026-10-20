@@ -2,7 +2,7 @@
 
 Next.js 16 (App Router, TypeScript) build of `design_handoff_secret_santa_card/`, with Microsoft sign-in (Auth.js v5, Entra ID) and DynamoDB storage.
 
-- Employees sign in with their NEXT (`nexteducationgroup.com`) or NEXT Campus (`next.lk`) Microsoft account.
+- Employees sign in with their NEXT (`nexteducationgroup.com`, `leadershiplab.me`) or NEXT Campus (`next.lk`, `londonmet.next.lk`) Microsoft account.
 - They open their card, pick an ornament, and see who they're buying for.
 - The recipient's name never reaches the browser before the pick is recorded in DynamoDB. The first pick wins, and DynamoDB enforces that.
 
@@ -34,7 +34,7 @@ src/
 │   ├── api/auth/[...nextauth]/route.ts
 │   └── api/admin/export/route.ts   admin CSV export (curl, session + header secret)
 ├── lib/
-│   ├── constants.ts                ALLOWED_TENANT_IDS, tenant → email domain map, issuer
+│   ├── constants.ts                ALLOWED_TENANT_IDS, tenant → allowed email domains, issuer
 │   ├── assignment.ts               server-only data layer: getAssignmentForUser / revealAssignment
 │   ├── admin.ts                    server-only admin helpers: requireAdmin, page data, CSV export
 │   ├── auth/admins.ts              ADMIN_EMAILS check (shared by proxy + server)
@@ -72,7 +72,12 @@ amplify.yml                         Amplify build spec (writes server env vars i
 - That check only proves the token is from *some* Entra tenant. So the `signIn` callback (`src/lib/auth/claims.ts`) then **fails closed** unless all of these hold:
   - `tid` is in `ALLOWED_TENANT_IDS`. A missing `tid` is a rejection.
   - `iss` equals that tenant's issuer.
-  - The identity's email domain is the one belonging to that tenant (`a7cf…` → `nexteducationgroup.com`, `68b3…` → `next.lk`).
+  - The identity's email domain is exactly one of that tenant's own domains:
+    - NEXT (`a7cf…`): `nexteducationgroup.com`, `leadershiplab.me`
+    - NEXT Campus (`68b3…`): `next.lk`, `londonmet.next.lk`
+  - A domain only counts with its own tenant: `leadershiplab.me` is rejected on a NEXT Campus token, and the reverse.
+  - Matching is exact (the whole part after the `@`). Look-alikes such as `evil-next.lk`, `next.lk.evil.com` or `sub.londonmet.next.lk` are rejected.
+  - Tests: `npm test` (`src/lib/auth/claims.test.ts`).
 - The identity key is the lowercased `email` claim, falling back to `preferred_username`. It's stored in the encrypted session JWT.
 - Server code reads identity only through `getCurrentUserEmail()`, never from the URL or a client argument.
 - The sign-in request uses PKCE, `state` and `nonce`.
@@ -152,7 +157,7 @@ npm run seed -- path/to/assignments.csv
 - **Validation:** every row must
   - have no self-match,
   - have every email appear exactly once as a giver and once as a receiver,
-  - use only `nexteducationgroup.com` or `next.lk` addresses,
+  - use only the four allowed domains (`nexteducationgroup.com`, `leadershiplab.me`, `next.lk`, `londonmet.next.lk`), matched exactly,
   - give each `recipientName` that matches the recipient's own row.
 - **Overwrites:** refused if any row already exists, unless you pass `--force`. `--force` resets those people's reveal state.
 - **Privacy:** it never prints assignments. Errors mention row numbers only. Keep the CSV out of the repo.

@@ -29,8 +29,9 @@ export function identityFromClaims(profile: object): string | null {
  * Tenant gate. Fails closed: allowed only when
  * - `tid` is one of our tenants,
  * - `iss` is that tenant's v2.0 issuer, and
- * - the identity's email domain is the one that belongs to that tenant
- *   (so a guest account or the other tenant's domain is rejected).
+ * - the identity's email domain is exactly one of THAT tenant's domains
+ *   (so a guest account or the other tenant's domains are rejected, and so
+ *   are look-alikes: no wildcard or "ends with" matching).
  */
 export function isAllowedSignIn(profile: object): boolean {
   const claims = profile as Claims;
@@ -38,5 +39,5 @@ export function isAllowedSignIn(profile: object): boolean {
   if (typeof tid !== "string" || !Object.hasOwn(TENANT_EMAIL_DOMAINS, tid)) return false;
   if (claims.iss !== `https://login.microsoftonline.com/${tid}/v2.0`) return false;
   const email = identityFromClaims(claims);
-  return email !== null && emailDomain(email) === TENANT_EMAIL_DOMAINS[tid];
+  return email !== null && TENANT_EMAIL_DOMAINS[tid].includes(emailDomain(email));
 }
