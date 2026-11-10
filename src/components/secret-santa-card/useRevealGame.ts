@@ -7,6 +7,8 @@ export type Phase = "idle" | "cracking" | "revealed" | "error";
 /** Recipient data the server returns once a pick is locked in. */
 export interface RevealResult {
   recipientName: string;
+  /** The recipient's wishes, plain text (may be empty). */
+  recipientWishes: string[];
   pickedIndex: number;
 }
 
@@ -21,6 +23,7 @@ export interface RevealGameState {
   pickedIndex: number | null;
   /** Unknown to the client until the server confirms the pick. */
   recipientName: string | null;
+  recipientWishes: string[];
   crackDone: boolean;
   failed: boolean;
 }
@@ -29,7 +32,7 @@ type Action =
   | { type: "open" }
   | { type: "pick"; index: number }
   | { type: "crackDone" }
-  | { type: "revealed"; recipientName: string }
+  | { type: "revealed"; recipientName: string; recipientWishes: string[] }
   | { type: "failed" };
 
 /** How long the crack animation plays before the recipient is shown. */
@@ -45,7 +48,7 @@ function reducer(state: RevealGameState, action: Action): RevealGameState {
     case "crackDone":
       return { ...state, crackDone: true };
     case "revealed":
-      return { ...state, recipientName: action.recipientName };
+      return { ...state, recipientName: action.recipientName, recipientWishes: action.recipientWishes };
     case "failed":
       return { ...state, failed: true };
   }
@@ -54,8 +57,16 @@ function reducer(state: RevealGameState, action: Action): RevealGameState {
 function initState(initialReveal: RevealResult | null): RevealGameState {
   // A reveal recorded on the server skips straight to the open, revealed card.
   return initialReveal
-    ? { opened: true, hasRevealed: true, pickedIndex: initialReveal.pickedIndex, recipientName: initialReveal.recipientName, crackDone: true, failed: false }
-    : { opened: false, hasRevealed: false, pickedIndex: null, recipientName: null, crackDone: false, failed: false };
+    ? {
+        opened: true,
+        hasRevealed: true,
+        pickedIndex: initialReveal.pickedIndex,
+        recipientName: initialReveal.recipientName,
+        recipientWishes: initialReveal.recipientWishes,
+        crackDone: true,
+        failed: false,
+      }
+    : { opened: false, hasRevealed: false, pickedIndex: null, recipientName: null, recipientWishes: [], crackDone: false, failed: false };
 }
 
 /** The card's rules: open once, pick once, and show the recipient after the crack. */
@@ -75,7 +86,8 @@ export function useRevealGame(initialReveal: RevealResult | null, onReveal: Reve
       if (!state.opened || state.hasRevealed) return;
       dispatch({ type: "pick", index });
       onReveal(index).then(
-        (r) => dispatch(r ? { type: "revealed", recipientName: r.recipientName } : { type: "failed" }),
+        (r) =>
+          dispatch(r ? { type: "revealed", recipientName: r.recipientName, recipientWishes: r.recipientWishes } : { type: "failed" }),
         () => dispatch({ type: "failed" }),
       );
     },

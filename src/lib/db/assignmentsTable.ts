@@ -9,6 +9,9 @@ export interface AssignmentRow {
   name: string;
   recipientName: string;
   recipientEmail: string;
+  /** The RECIPIENT's wishes (0 to 3), copied onto the giver's row. Optional:
+   *  older rows don't have it. Read through shapeWishes(), never directly. */
+  recipientWishes?: unknown;
   hasRevealed: boolean;
   pickedIndex?: number;
   revealedAt?: string;

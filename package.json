@@ -9,7 +9,7 @@
     "lint": "eslint",
     "seed": "tsx scripts/seed.ts",
     "typecheck": "next typegen && tsc --noEmit",
-    "test": "tsx --test src/lib/auth/claims.test.ts"
+    "test": "tsx --test src/lib/auth/claims.test.ts src/lib/wishes.test.ts scripts/seed-csv.test.ts"
   },
   "dependencies": {
     "@aws-sdk/client-dynamodb": "^3.1152.0",

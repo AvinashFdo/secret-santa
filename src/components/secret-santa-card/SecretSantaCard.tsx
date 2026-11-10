@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { CardDecor, SNOW_COVER, SNOW_MESSAGE, SNOW_TREE, Stamp } from "@/components/card-ui/decor";
 import ui from "@/components/card-ui/cardUi.module.css";
 import { SantaTree, type Ornament } from "@/components/santa-tree";
-import { MIN_GIFT_VALUE_TEXT } from "@/lib/constants";
+import { GIFT_BUDGET_TEXT, NO_WISHES_TEXT, WISHES_HEADING_TEXT } from "@/lib/constants";
 import { useRevealGame, type RevealFn, type RevealResult } from "./useRevealGame";
 import styles from "./SecretSantaCard.module.css";
 
@@ -58,10 +58,41 @@ export function SecretSantaCard({ footer, ...props }: SecretSantaCardProps) {
 
 function Card({ employeeName, initialReveal, onReveal, avail }: Omit<SecretSantaCardProps, "footer"> & { avail: number }) {
   const { state, phase, open, pick } = useRevealGame(initialReveal, onReveal);
-  const { opened, hasRevealed, pickedIndex, recipientName } = state;
+  const { opened, hasRevealed, pickedIndex, recipientName, recipientWishes } = state;
   const wide = avail >= WIDE_MIN;
   const pw = wide ? Math.min(470, Math.floor(avail / 2)) : Math.min(440, avail);
-  const ph = wide ? 640 : 610;
+  const baseHeight = wide ? 640 : 610;
+
+  // Once revealed, long wishes can need more room than the designed page
+  // height (mostly on phones). Grow both pages to fit instead of clipping or
+  // scrolling. Never shrinks below the design height.
+  const revealed = phase === "revealed";
+  const contentRef = useRef<HTMLDivElement>(null);
+  const [fitHeight, setFitHeight] = useState(0);
+  useLayoutEffect(() => {
+    const el = contentRef.current;
+    const face = el?.parentElement;
+    if (!revealed || !el || !face) return;
+    const measure = () => {
+      const cs = getComputedStyle(face);
+      // scrollHeight is the full content height (children don't shrink); the
+      // content box sits in -4px margins, and 2px is a rounding buffer.
+      const need = Math.ceil(el.scrollHeight - 8 + 2 + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom));
+      setFitHeight((prev) => (Math.abs(prev - need) > 1 ? need : prev));
+    };
+    // Re-measure when sizes change (web fonts, wrapping); watch the children
+    // too, as the content box itself is capped at the page height.
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    for (const child of el.children) ro.observe(child);
+    // The result slides in 10px, which briefly inflates scrollHeight.
+    el.addEventListener("animationend", measure);
+    return () => {
+      ro.disconnect();
+      el.removeEventListener("animationend", measure);
+    };
+  }, [revealed, wide, pw]);
+  const ph = revealed ? Math.max(baseHeight, fitHeight) : baseHeight;
 
   // Keyboard users who open the card land on the first ornament button.
   const treePanelRef = useRef<HTMLDivElement>(null);
@@ -86,6 +117,7 @@ function Card({ employeeName, initialReveal, onReveal, avail }: Omit<SecretSanta
       className={styles.stage}
       data-layout={wide ? "wide" : "narrow"}
       data-opened={opened}
+      data-revealed={phase === "revealed"}
       style={{ "--pw": `${pw}px`, "--ph": `${ph}px` } as CSSProperties}
     >
       <div className={styles.book}>
@@ -136,15 +168,18 @@ function Card({ employeeName, initialReveal, onReveal, avail }: Omit<SecretSanta
           <div className={`${ui.paper} ${styles.face} ${styles.message}`}>
             <CardDecor snow={SNOW_MESSAGE} />
             <div className={`${styles.spine} ${styles.spineEnd}`} />
-            <div className={styles.messageContent}>
+            <div ref={contentRef} className={styles.messageContent}>
               <Stamp className={styles.messageStamp} />
               <h1 className={styles.heading}>
                 <span className={styles.headingLead}>Pick an ornament to find your</span>
                 <span className={styles.headingTitle}>Secret Santa</span>
               </h1>
-              <p className={styles.blurb}>
-                Every ornament looks the same from here. Only your click reveals who&apos;s waiting.
-              </p>
+              {/* Pick instructions; dropped once the result shows, to make room for wishes. */}
+              {phase !== "revealed" && (
+                <p className={styles.blurb}>
+                  Every ornament looks the same from here. Only your click reveals who&apos;s waiting.
+                </p>
+              )}
               <div className={styles.choosingAs}>
                 Choosing as <span className={styles.choosingName}>{employeeName}</span>
               </div>
@@ -163,8 +198,23 @@ function Card({ employeeName, initialReveal, onReveal, avail }: Omit<SecretSanta
                     </div>
                     <div className={styles.resultLabel}>You are giving a gift to</div>
                     <div className={styles.recipient}>{recipientName}</div>
+                    {/* Plain text only: React escapes these, never HTML or links. */}
+                    <div className={styles.wishes}>
+                      {recipientWishes.length > 0 ? (
+                        <>
+                          <div className={styles.wishesHeading}>{WISHES_HEADING_TEXT}</div>
+                          <ul className={styles.wishList}>
+                            {recipientWishes.map((wish, i) => (
+                              <li key={i}>{wish}</li>
+                            ))}
+                          </ul>
+                        </>
+                      ) : (
+                        <p className={styles.noWishes}>{NO_WISHES_TEXT}</p>
+                      )}
+                    </div>
                     <div className={styles.finePrint}>This result can&apos;t be changed. No re-picking.</div>
-                    <div className={`${styles.finePrint} ${styles.minGift}`}>Minimum gift value: {MIN_GIFT_VALUE_TEXT}</div>
+                    <div className={`${styles.finePrint} ${styles.budget}`}>{GIFT_BUDGET_TEXT}</div>
                   </div>
                 )}
                 {phase === "error" && (
