@@ -4,16 +4,20 @@
 // returned by lib/assignment.ts once a pick is recorded).
 
 export const MAX_WISHES = 3;
-export const MAX_WISH_LENGTH = 120;
 
-/** The stored `recipientWishes` attribute as a clean list. Older rows without
- *  the attribute, or malformed values, behave as an empty list. */
+/** The one wish length limit (characters). Enforced when seeding only;
+ *  reading from the table never rejects or shortens a wish. */
+export const MAX_WISH_LENGTH = 200;
+
+/** The stored `recipientWishes` attribute as a list for the card. Each wish
+ *  is returned exactly as stored (no trimming, rewording or length check).
+ *  Only entries that can't be shown are skipped: non-strings and blank or
+ *  whitespace-only strings. At most MAX_WISHES are kept. Older rows without
+ *  the attribute, or a non-list value, behave as an empty list. */
 export function shapeWishes(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   return value
-    .filter((w): w is string => typeof w === "string")
-    .map((w) => w.trim())
-    .filter((w) => w !== "")
+    .filter((w): w is string => typeof w === "string" && w.trim() !== "")
     .slice(0, MAX_WISHES);
 }
 

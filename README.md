@@ -157,13 +157,13 @@ npm run seed -- path/to/assignments.csv
 
 - **CSV columns:** `name,email,recipientName,recipientEmail`, plus optional `recipientWish1,recipientWish2,recipientWish3`. Emails are lowercased.
   - The wish columns hold the **recipient's** wishes for that row's giver. Older CSVs without them still work.
-  - Each wish is trimmed, blanks are dropped, order is kept, and the result is stored as `recipientWishes`.
+  - Each wish has leading and trailing spaces trimmed, blanks are dropped, order is kept, and the result is stored as `recipientWishes`. Quotes, emoji and spelling are stored unchanged.
 - **Validation:** every row must
   - have no self-match,
   - have every email appear exactly once as a giver and once as a receiver,
   - use only the four allowed domains (`nexteducationgroup.com`, `leadershiplab.me`, `next.lk`, `londonmet.next.lk`), matched exactly,
   - give each `recipientName` that matches the recipient's own row,
-  - keep every wish to 120 characters or fewer.
+  - keep every wish to 200 characters or fewer. The limit is `MAX_WISH_LENGTH` in `src/lib/wishes.ts`, the one place to change it. It's checked only when seeding.
 - **Overwrites:** refused if any row already exists, unless you pass `--force`. `--force` resets those people's reveal state.
 - **Privacy:** it never prints assignments or wishes. Errors mention row numbers and column names only. Keep the CSV out of the repo.
 - **Tests:** `npm test` covers the CSV parsing and validation (`scripts/seed-csv.test.ts`) and wish shaping (`src/lib/wishes.test.ts`).
@@ -179,6 +179,7 @@ After the pick, the card shows, in order:
 4. the gift budget line.
 
 - **Wishes are protected like the recipient's name.** They are only returned once a pick is recorded (`revealAssignment` / `revealPick`, or on reload after a reveal). They are never on `/admin`, in the CSV exports, or in logs.
+- **Shown exactly as stored:** the card never trims, rewords or shortens a wish, and doesn't re-check the length. It only skips entries that can't be shown (non-text or blank) and shows at most 3.
 - **Plain text only:** React escapes them, so they are never treated as HTML or links.
 - **Text lives in `src/lib/constants.ts`:** `GIFT_BUDGET_TEXT` (the budget line), `WISHES_HEADING_TEXT` and `NO_WISHES_TEXT`. Change them there only.
 - **Long wishes:** text wraps, and if the content needs more room than the page's design height (mostly on narrow phones), both pages grow to fit.

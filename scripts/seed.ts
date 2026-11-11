@@ -3,7 +3,8 @@
 //
 // The three wish columns are optional (older CSVs without them still work).
 // They hold the RECIPIENT's wishes for that row's giver: each is trimmed,
-// blanks are dropped, order is kept, and each may be at most 120 characters.
+// blanks are dropped, order is kept, and each may be at most MAX_WISH_LENGTH
+// (src/lib/wishes.ts) characters.
 //
 // Usage:
 //   npm run seed -- path/to/assignments.csv [--dry-run] [--force]

@@ -1,6 +1,7 @@
 // Seed CSV validation tests. Run with: npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { MAX_WISH_LENGTH } from "../src/lib/wishes";
 import { rowsFromCsv, SeedInputError, validateRows } from "./seed-csv";
 
 const OLD_CSV = [
@@ -31,16 +32,31 @@ test("wish columns: trimmed, blanks dropped, order kept", () => {
   assert.deepEqual(rows[1].recipientWishes, []);
 });
 
-test("a wish of exactly 120 characters is accepted", () => {
-  assert.deepEqual(validateRows(rowsFromCsv(withWishes([WISH(120), WISH(120), WISH(120)]))), []);
+test("a wish of exactly 200 characters is accepted", () => {
+  assert.equal(MAX_WISH_LENGTH, 200);
+  assert.deepEqual(validateRows(rowsFromCsv(withWishes([WISH(200), WISH(200), WISH(200)]))), []);
+});
+
+test("a wish of 201 characters is rejected", () => {
+  assert.deepEqual(validateRows(rowsFromCsv(withWishes([WISH(201)]))), [
+    "row 2: recipientWish1 is longer than 200 characters",
+  ]);
+});
+
+test("quotes and emoji are stored unchanged (only edge spaces trimmed)", () => {
+  const quoted = 'A "really" good book, by “Author”';
+  const emoji = "Chocolate \u{1F36B}\u{1F381}";
+  const rows = rowsFromCsv(withWishes([`  ${quoted}  `, emoji]));
+  assert.deepEqual(validateRows(rows), []);
+  assert.deepEqual(rows[0].recipientWishes, [quoted, emoji]);
 });
 
 test("an over-length wish is rejected with the row and column only", () => {
-  const secret = "SECRET-WISH-" + WISH(120);
-  const errors = validateRows(rowsFromCsv(withWishes(["ok", secret], ["", "", WISH(121)])));
+  const secret = "SECRET-WISH-" + WISH(200);
+  const errors = validateRows(rowsFromCsv(withWishes(["ok", secret], ["", "", WISH(201)])));
   assert.deepEqual(errors, [
-    "row 2: recipientWish2 is longer than 120 characters",
-    "row 3: recipientWish3 is longer than 120 characters",
+    "row 2: recipientWish2 is longer than 200 characters",
+    "row 3: recipientWish3 is longer than 200 characters",
   ]);
   for (const e of errors) {
     assert.ok(!e.includes("SECRET"), "never echoes the wish");
